@@ -120,6 +120,11 @@
             font-weight: 500;
         }
 
+        .day.in-range {
+            background: #EDE0C7;
+            color: #8B7355;
+        }
+
         .day.empty {
             cursor: default;
         }
@@ -153,7 +158,8 @@
 
     <script>
         let currentDate = new Date();
-        let selectedDate = null;
+        let selectedStart = null;
+        let selectedEnd = null;
 
         const monthYear = document.getElementById('monthYear');
         const calendarDays = document.getElementById('calendarDays');
@@ -190,14 +196,22 @@
                                month === today.getMonth() && 
                                year === today.getFullYear();
                 
-                const isSelected = selectedDate && 
-                                  i === selectedDate.getDate() && 
-                                  month === selectedDate.getMonth() && 
-                                  year === selectedDate.getFullYear();
+                const dateTime = new Date(year, month, i).getTime();
+                const isStart = selectedStart && dateTime === selectedStart.getTime();
+                const isEnd = selectedEnd && dateTime === selectedEnd.getTime();
+                const isSelected = isStart || isEnd;
+                
+                let isInRange = false;
+                if (selectedStart && selectedEnd) {
+                    const startTime = selectedStart.getTime();
+                    const endTime = selectedEnd.getTime();
+                    isInRange = dateTime > startTime && dateTime < endTime;
+                }
                 
                 let classes = 'day';
                 if (isToday) classes += ' today';
                 if (isSelected) classes += ' selected';
+                if (isInRange) classes += ' in-range';
                 
                 daysHTML += `<div class="${classes}" data-date="${year}-${month}-${i}">${i}</div>`;
             }
@@ -211,15 +225,24 @@
             calendarDays.innerHTML = daysHTML;
             
             // Add click event to days
-            document.querySelectorAll('.day:not(.other-month)').forEach(day => {
-                day.addEventListener('click', function() {
-                    document.querySelectorAll('.day').forEach(d => d.classList.remove('selected'));
-                    this.classList.add('selected');
+            document.querySelectorAll('.day[data-date]').forEach(day => {
+                day.addEventListener('click', function(e) {
+                    e.stopPropagation();
                     const dateStr = this.getAttribute('data-date');
-                    if (dateStr) {
-                        const [y, m, d] = dateStr.split('-');
-                        selectedDate = new Date(y, m, d);
+                    if (!dateStr) return;
+                    const [y, m, d] = dateStr.split('-').map(Number);
+                    const clicked = new Date(y, m, d);
+
+                    if (!selectedStart || (selectedStart && selectedEnd)) {
+                        selectedStart = clicked;
+                        selectedEnd = null;
+                    } else {
+                        selectedEnd = clicked;
+                        if (selectedEnd.getTime() < selectedStart.getTime()) {
+                            [selectedStart, selectedEnd] = [selectedEnd, selectedStart];
+                        }
                     }
+                    renderCalendar();
                 });
             });
         }
@@ -235,6 +258,15 @@
         });
 
         renderCalendar();
+
+        // Clear selection when clicking outside the calendar
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.calendar-container')) {
+                selectedStart = null;
+                selectedEnd = null;
+                renderCalendar();
+            }
+        });
 
         // Auto-update at local midnight
         function scheduleMidnightUpdate() {
